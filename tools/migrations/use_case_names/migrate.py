@@ -12,7 +12,6 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import sys
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -20,21 +19,7 @@ from pathlib import Path
 
 from latentmas_reprop.infrastructure.paths.resolver import PathResolver
 from latentmas_reprop.infrastructure.storage.tensor_store import is_condition_complete
-
-BASE_STEM = (
-    r"ls\d+_seed-?\d+_temp[^_]+_top[^_]+_mt\d+(?:_split[^_]+)?"
-    r"_[A-Za-z0-9]+(?:_vllm)?(?:_think)?(?:_realign)?"
-)
-USE_CASE_TOKEN_RE = re.compile(
-    rf"^(?P<base>{BASE_STEM})_(?P<token>single_intervention|intervention(?!(?:_kv|_continuation)(?:_|$))|acquisition)"
-    r"(?P<rest>(?:_.*)?)$"
-)
-TRAJECTORY_RE = re.compile(rf"^(?P<head>{BASE_STEM}.*)_trajectory(?P<tail>(?:_smoke)?)$")
-TOKEN_RENAMES = {
-    "single_intervention": "intervention_continuation",
-    "intervention": "intervention_kv",
-    "acquisition": "representation_acquisition",
-}
+from tools.migrations.use_case_names.paths import new_params_stem, new_relpath
 
 # Local analysis/cache directories, relative to (artifacts_dir, cache_dir).
 ARTIFACT_DIR_RENAMES = {
@@ -55,27 +40,6 @@ EXPERIMENT_RENAMES = {
     "latentmas_receiver_trajectory": "latentmas/representation/trajectory",
     "latentmas_sender_probe": "latentmas/representation/sender_probe",
 }
-
-
-def new_params_stem(stem: str) -> str | None:
-    """Return the renamed params directory name, or None if it is unaffected."""
-    match = USE_CASE_TOKEN_RE.match(stem)
-    if match:
-        renamed = TOKEN_RENAMES[match["token"]]
-        return f"{match['base']}_{renamed}{match['rest']}"
-    match = TRAJECTORY_RE.match(stem)
-    if match:
-        return f"{match['head']}_representation_trajectory{match['tail']}"
-    return None
-
-
-def new_relpath(rel: str) -> str | None:
-    """Rename ``<task>/<model>/<method>/<prompt>/<params>``; None if unaffected."""
-    parts = rel.strip("/").split("/")
-    if len(parts) != 5:
-        return None
-    renamed = new_params_stem(parts[-1])
-    return None if renamed is None else "/".join([*parts[:-1], renamed])
 
 
 @dataclass
